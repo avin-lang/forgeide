@@ -2,7 +2,7 @@ package { name = "forgeide", version = "0.1.0" }
 dependencies {
   ui { path = "../../../stuff/codex/ui" }
   editor { path = "../../../stuff/codex/editor" }
-  lsp { path = "../lsp" }
+  lsp { git = "github.com/avin-lang/lsp", version = "0.0.2" }
 }
 c-libraries {
   desktop {
