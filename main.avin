@@ -1,0 +1,35 @@
+import avin.fs
+import avin.process
+import ui
+import forgeide.{Window, Workspace}
+
+main(args: Vector[string]) -> int
+  val ws = Workspace()
+  val capture = args.length >= 2 && args(args.length - 2) == "--screenshot"
+  val shot = if capture then args.last else ""
+  if args.length > (if capture then 2 else 0)
+    ws.acceptPath(fs.absolute(args(0)).getOrElse(args(0)))
+  val win = Window(ws)
+  val layout = process.homeDir().map(home -> fs.join(home, "Library/Application Support/forgeide/docks-v1"))
+  if !capture && layout is Some(path)
+    if fs.readText(path) is Ok(record) then win.tools.docks.load(record)
+  val startLayout = win.tools.docks.snapshot
+  var frames = 0
+  val tree = () -> ui.surface((w, h, m) -> win.draw(w, h, m))
+  val tick = (dt: real) ->
+    ui.handlePosted()
+    if shot != ""
+      frames += 1
+      if frames == 1 then ui.saveFrame(shot) else ui.stop()
+  val send = (kind: string, x: int, y: int, s: string) -> win.event(kind, x, y, s)
+  val mono = "/System/Library/Fonts/Supplemental/Andale Mono.ttf"
+  val font = if fs.isFile(mono) then mono else "/System/Library/Fonts/SFNSMono.ttf"
+  ui.run(ui.desktop("forgeide", tree, send, font, tick, shot != "")) match
+    Ok(_) ->
+      val lastLayout = win.tools.docks.snapshot
+      if !capture && startLayout != lastLayout && layout is Some(path)
+        if fs.writeTextAtomic(path, lastLayout, true) is Err(e) then eprintln(e.message)
+      0
+    Err(message) ->
+      eprintln(message)
+      1

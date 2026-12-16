@@ -1,0 +1,228 @@
+module forgeide
+import avin.fs
+import ui
+import ui.{Frame, Paint}
+import editor.{bound, prefix, suffix}
+
+private val accent = 0x73DFCB
+private val dim = 0x91A5BF
+private val bright = 0xE0EAF8
+private val panel = 0x161F2C
+private val edge = 0x283548
+
+private makeTools() -> ToolWindows
+  val t = ToolWindows()
+  t.init()
+  t.fit(1180, 752)
+  t
+
+class Window(val ws: Workspace)
+  val tools = makeTools()
+
+  private var width = 1180
+  private var height = 780
+  private var mx = 0
+  private var my = 0
+  private var drag = ""
+  private var last = Vector.empty[Paint]()
+  private var stale = true
+  private var measure = 0
+  private val tabWidth = 182
+  private val bar = 40
+  private val row = 24
+  private val status = 28
+
+  draw(w: int, h: int, m: int) -> Vector[Paint]
+    if !stale && w == width && h == height && measure == m then return last
+    width = w
+    height = h
+    measure = m
+    stale = false
+    val f = Frame(w, h, if m < 1 then 80 else m)
+    f.fill(0, 0, w, h, 0x101721)
+    tools.fit(w, h - status)
+    val center = tools.docks.center
+    val side = center.x
+    val right = side + center.w
+    if center.w > 0 && center.h > 0
+      f.clip(side, 0, center.w, center.h)
+      if ws.current is Some(t)
+        val capacity = bound((right - side - 76) / tabWidth - 1, 100) + 1
+        if ws.active < ws.tabStart then ws.tabStart = ws.active
+        if ws.active >= ws.tabStart + capacity then ws.tabStart = ws.active - capacity + 1
+        f.clip(side, 0, bound(right - side - 76, w), bar)
+        for j in 0 ..< capacity
+          val i = ws.tabStart + j
+          if i >= ws.tabs.length then break
+          val tab = ws.tabs(i)
+          val x = side + j * tabWidth
+          if ws.active == i
+            f.fill(x, 0, tabWidth, bar, 0x202C3C)
+            f.fill(x, bar - 2, tabWidth, 2, accent)
+          f.label(
+            x + 12,
+            11,
+            tabWidth - 42,
+            if ws.active == i then bright else dim,
+            (if tab.doc.dirty then "* " else "") + tab.name
+          )
+          f.label(x + tabWidth - 23, 11, 18, dim, "x")
+        f.unclip()
+        f.label(right - 60, 11, 58, accent, "Save")
+        f.label(side + 16, bar + 7, right - side - 22, dim, fs.relativeTo(t.path, ws.root).getOrElse(t.path))
+        t.pane.paint(f, side, bar + 34, right - side, center.h - bar - 34)
+      else
+        val x = side + 48
+        f.label(x, 115, right - x, accent, if ws.root == "" then "Welcome to forgeide" else "forgeide  /  Project")
+        f.label(
+          x,
+          154,
+          right - x,
+          bright,
+          if ws.root == "" then "Click Open or press Cmd O to choose a file or folder." else "Choose a file in the sidebar to start editing."
+        )
+        f.label(x, 202, right - x, dim, "Cmd O      Open a file or folder")
+        f.label(x, 230, right - x, dim, "Cmd F      Find in file")
+        f.label(x, 258, right - x, dim, "Cmd L      Go to line or line:column")
+        f.label(x, 286, right - x, dim, "Cmd B      Toggle sidebar")
+        f.label(x, 342, right - x, dim, "Cmd N      New file")
+        f.label(x, 370, right - x, dim, "Cmd T      Open Terminal")
+        f.label(x, 314, right - x, dim, "Cmd .      Show hidden entries")
+      f.unclip()
+    tools.paint(f, ws, mx, my)
+    f.fill(0, h - status, w, status, 0x203246)
+    val info = if ws.notice != "" then ws.notice else ws.root
+    f.label(14, h - 23, w - 272, if ws.notice == "" then dim else 0xFFCE87, info)
+    if ws.current is Some(t)
+      val p = t.doc.caret
+      f.label(w - 250, h - 23, 246, accent, s"UTF-8   Ln ${p.row+1}   Col ${p.col+1}")
+    if ws.prompt != "" || ws.closeMode != ""
+      val x = bound((w - 680) / 2, w)
+      val size = if w < 680 then w else 680
+      f.fill(x, 44, size, 72, edge)
+      f.fill(x, 44, size, 2, accent)
+      if ws.closeMode != ""
+        f.label(
+          x + 14,
+          55,
+          size - 26,
+          bright,
+          if ws.closeMode == "quit" then "Quit and discard ALL unsaved edits?" else "Discard edits to this file?"
+        )
+        f.label(x + 14, 84, size - 26, 0xFFCE87, "Cmd D  Discard     Esc  Cancel")
+      else
+        f.label(x + 14, 55, size - 26, accent, ws.prompt + "    Enter to confirm    Esc to cancel")
+        f.label(
+          x + 14,
+          84,
+          size - 26,
+          bright,
+          ws.input.chars.takeRight(bound(f.cells(size - 55), 100)).mkString("") + "|"
+        )
+    last = f.commands
+    last
+
+  private browse()
+    val path = choosePath(ws.root)
+    if path != ""
+      ws.acceptPath(path)
+      tools.docks.show("Project")
+
+  private ask(mode: string)
+    ws.input = ""
+    ws.prompt = mode
+
+  private down(x: int, y: int)
+    if ws.prompt != "" || ws.closeMode != "" then return
+    if y >= height - status then return
+    val action = tools.down(ws, x, y)
+    if action != ""
+      if action == "resize" then drag = action
+      else if action == "open" then browse()
+      else if action == "new" then ask("New file")
+      return
+    val center = tools.docks.center
+    val side = center.x
+    if y < bar
+      if x >= side + center.w - 76 then ws.save()
+      else
+        val i = ws.tabStart + (x - side) / tabWidth
+        if i < ws.tabs.length
+          ws.activate(i)
+          if (x - side) % tabWidth >= tabWidth - 30 then ws.closeTab(false)
+    else if y >= bar + 34 && y < height - status
+      if ws.current is Some(t)
+        t.pane.click(x, y, false)
+        drag = "select"
+
+  private key(k: int, mods: int)
+    val cmd = (mods & 0xC0) != 0 || (mods & 0xC00) != 0
+    val shift = (mods & 3) != 0
+    if ws.closeMode != ""
+      if cmd && k == 7
+        if ws.closeMode == "quit" then ui.stop() else ws.closeTab(true)
+      if k == 41 then ws.closeMode = ""
+      return
+    ws.notice = ""
+    if ws.prompt != ""
+      if k == 41 then ws.prompt = ""
+      else if k == 42 && ws.input != "" then ws.input = prefix(ws.input, ws.input.charCount - 1)
+      else if cmd && k == 25 then ws.input += ui.clipboard().split("\n")(0)
+      else if k == 40 || k == 88 then ws.submit()
+      return
+    if cmd && k == 22 then ws.save()
+    else if cmd && k == 17 then ask("New file")
+    else if cmd && k == 18
+      if shift then ask("Open") else browse()
+    else if cmd && k == 23
+      if openTerminal(ws.root) == 0 then ws.notice = "Could not open Terminal"
+    else if cmd && k == 5 then tools.toggle(0)
+    else if cmd && k >= 30 && k <= 32 then tools.toggle(k - 30)
+    else if k == 41 then tools.docks.restore()
+    else if cmd && k == 55
+      ws.hidden = !ws.hidden
+      ws.refresh()
+    else if cmd && k == 21 then ws.refresh()
+    else if cmd && k == 26 then ws.closeTab(false)
+    else if cmd && k == 20
+      if ws.dirty then ws.closeMode = "quit" else ui.stop()
+    else if tools.docks.center.w > 0 && ws.current is Some(t)
+      if cmd && k == 9 then ask("Find")
+      else if cmd && k == 15 then ask("Go to line:column")
+      else if cmd && k == 10
+        if !t.doc.findNext(ws.query) then ws.notice = "No match" else t.pane.reveal()
+      else if cmd && (k == 47 || k == 48 || k == 43)
+        val step = if k == 47 || shift then -1 else 1
+        ws.activate((ws.active + step + ws.tabs.length) % ws.tabs.length)
+      else t.pane.key(k, cmd, shift)
+
+  event(kind: string, x: int, y: int, s: string) -> bool
+    if kind != "move" then stale = true
+    if kind == "quit"
+      if !ws.dirty then return false
+      ws.closeMode = "quit"
+    else if kind == "key" then key(x, y)
+    else if kind == "text" && ws.closeMode == ""
+      if ws.prompt != "" then ws.input += s
+      else if tools.docks.center.w > 0 && ws.current is Some(t)
+        t.doc.insert(s)
+        t.pane.reveal()
+    else if kind == "wheel"
+      val dy = if y == 0 then 0 else if y / 10 == 0 then (if y < 0 then -1 else 1) else y / 10
+      if !tools.scroll(ws, mx, my, dy) && ws.current is Some(t) then t.pane.scroll(x / 8, dy)
+    else if kind == "down"
+      mx = x
+      my = y
+      down(x, y)
+    else if kind == "up"
+      tools.docks.endResize()
+      drag = ""
+    else if kind == "move"
+      val c = tools.docks.center
+      stale = stale || drag != "" || mx < c.x || x < c.x || mx >= c.x + c.w || x >= c.x + c.w || my >= c.h || y >= c.h
+      mx = x
+      my = y
+      if drag == "resize"
+        tools.docks.resize(x, y)
+      else if drag == "select" && ws.current is Some(t) then t.pane.click(x, y, true)
+    true

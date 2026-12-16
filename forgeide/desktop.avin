@@ -1,0 +1,7 @@
+module forgeide
+
+@c("const char *forge_choose(const char *root)")
+choosePath(root: string) -> string
+
+@c("int forge_terminal(const char *root)")
+openTerminal(root: string) -> int

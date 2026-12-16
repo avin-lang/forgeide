@@ -1,0 +1,178 @@
+module forgeide
+import avin.fs
+import avin.process
+import editor.{Document, Pane, bound, prefix}
+import dev.avinlang.lsp.{Position, TextDocument}
+
+data Entry(path: string, name: string, depth: int, folder: bool)
+
+class Tab(val path: string, private var disk: string)
+  val name = fs.fileName(path).getOrElse("")
+  val doc = Document(disk)
+  val pane = Pane(doc, path)
+
+  save() -> Result[unit, string]
+    if !doc.dirty then return Ok(())
+    val info = fs.linkMetadata(path).mapErr(e -> e.message)?
+    if !info.isFile || info.links != 1 then return Err("Refusing to replace a link or special file")
+    if info.size != long(disk.byteLength) || fs.readText(path).mapErr(e -> e.message)? != disk
+      return Err("File changed on disk. Save cancelled")
+    val next = doc.text
+    fs.writeTextAtomic(path, next).mapErr(e -> e.message)?
+    disk = next
+    doc.markSaved()
+    Ok(())
+
+  // A pasted LSP location counts UTF-16 units. Convert only the requested line.
+  jump(line: int, column: int)
+    val r = bound(line - 1, doc.lines.length - 1)
+    val s = doc.lines(r)
+    val source = TextDocument("", "", 0, s)
+    val offset = source.offsetAt(Position(0, column - 1))
+    doc.go(r, s.sliceUntil(offset).charCount)
+    pane.reveal()
+
+class Workspace
+  var root = ""
+  var entries = Vector.empty[Entry]()
+  var expanded = Set.empty[string]()
+  var tabs = Vector.empty[Tab]()
+  var active = -1
+  var notice = ""
+  var top = 0
+  var hidden = false
+  var tabStart = 0
+  var prompt = ""
+  var input = ""
+  var query = ""
+  var closeMode = ""
+
+  current -> Option[Tab] = tabs.lift(active)
+  dirty -> bool = tabs.exists(t -> t.doc.dirty)
+
+  private collect(dir: string, depth: int, out: Buffer[Entry])
+    fs.list(dir) match
+      Err(e) -> notice = e.message
+      Ok(items) ->
+        for item in items.sortBy(t -> (if t.isDir then "0" else "1") + t.name.toLower)
+          if !hidden && item.name.startsWith(".") then continue
+          if !item.isDir && !item.isFile then continue
+          val path = fs.join(dir, item.name)
+          out.addOne(Entry(path, item.name, depth, item.isDir))
+          if item.isDir && expanded.contains(path) then collect(path, depth + 1, out)
+
+  // Cancelling the picker leaves even a dirty project untouched.
+  acceptPath(path: string)
+    if path == "" then return
+    if root == "" && !fs.isDir(path)
+      if fs.parent(path) is Some(dir) then open(dir)
+    open(path)
+
+  refresh()
+    if root == "" then return
+    val out = Buffer[Entry]()
+    collect(root, 0, out)
+    entries = out.toVector
+    top = bound(top, entries.length - 1)
+
+  open(path: string)
+    notice = ""
+    if fs.isDir(path)
+      root = path
+      expanded = Set.empty[string]()
+      top = 0
+      refresh()
+      return
+    for i in 0 ..< tabs.length
+      if tabs(i).path == path
+        activate(i)
+        return
+    val metadata = fs.linkMetadata(path)
+    if metadata is Err(e)
+      notice = e.message
+      return
+    val info = metadata.getOrElse(fail("metadata"))
+    if !info.isFile || info.size > 4194304
+      notice = "Open a regular UTF-8 file up to 4 MiB"
+      return
+    fs.readBytes(path) match
+      Err(e) -> notice = e.message
+      Ok(bytes) ->
+        if bytes.contains(byte(0))
+          notice = "Binary file skipped"
+          return
+        string.fromUtf8(bytes) match
+          Err(_) -> notice = "Invalid UTF-8"
+          Ok(s) ->
+            if s.contains("\r\n") && s.replace("\r\n", "").contains("\n")
+              notice = "Mixed line endings. Open cancelled"
+              return
+            tabs = tabs :+ Tab(path, s)
+            activate(tabs.length - 1)
+
+  activate(i: int)
+    active = i
+    closeMode = ""
+    prompt = ""
+    notice = ""
+
+  choose(i: int)
+    if entries.lift(i) is Some(e)
+      if e.folder
+        if expanded.contains(e.path) then expanded = expanded.excl(e.path)
+        else expanded = expanded.incl(e.path)
+        refresh()
+      else open(e.path)
+
+  save()
+    if current is Some(t)
+      t.save() match
+        Ok(_) -> notice = "Saved " + t.name
+        Err(s) -> notice = s
+
+  closeTab(discard: bool)
+    if current is Some(t)
+      if t.doc.dirty && !discard
+        closeMode = "tab"
+        return
+      tabs = tabs.take(active) ++ tabs.drop(active + 1)
+      activate(if tabs.isEmpty then -1 else bound(active, tabs.length - 1))
+
+  // A hard link installs the empty file only if the requested name is free.
+  private createNew(path: string) -> Result[unit, string]
+    val tmp = fs.tempDir("forge-new").mapErr(e -> e.message)?
+    defer tmp.close()
+    val fresh = fs.join(tmp.path, "empty")
+    fs.writeText(fresh, "").mapErr(e -> e.message)?
+    fs.hardLink(fresh, path).mapErr(e -> e.message)
+
+  submit()
+    val mode = prompt
+    prompt = ""
+    if mode == "Open" || mode == "New file"
+      if input != ""
+        val expandedPath = if input.startsWith("~/") then fs.join(
+          process.homeDir().getOrElse("~"),
+          input.sliceFrom(2)
+        ) else input
+        val path = fs.normalize(
+          if fs.isAbsolute(expandedPath) then expandedPath else fs.join(
+            if root == "" then process.homeDir().getOrElse(".") else root,
+            expandedPath
+          )
+        )
+        if mode == "New file"
+          if createNew(path) is Err(message)
+            notice = message
+            return
+          refresh()
+        acceptPath(path)
+    else if current is Some(t)
+      if mode == "Find"
+        query = input
+        if !t.doc.findNext(query) then notice = "No match" else t.pane.reveal()
+      else
+        val parts = input.split(":")
+        val line = parts(0).toIntOption().getOrElse(0)
+        val col = if parts.length > 1 then parts(1).toIntOption().getOrElse(0) else 1
+        if line > 0 && col > 0 then t.jump(line, col) else notice = "Use line or line:column"

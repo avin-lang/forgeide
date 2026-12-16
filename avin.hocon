@@ -1,0 +1,15 @@
+package { name = "forgeide", version = "0.1.0" }
+dependencies {
+  ui { path = "../../../stuff/codex/ui" }
+  editor { path = "../../../stuff/codex/editor" }
+  lsp { path = "../lsp" }
+}
+c-libraries {
+  desktop {
+    include = ["native"]
+    headers = ["desktop.h"]
+    sources = ["native/desktop.c"]
+    link = ["objc"]
+    frameworks = ["AppKit", "Foundation"]
+  }
+}

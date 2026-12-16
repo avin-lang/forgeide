@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+package=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+binary="$package/.avin/bin/forgeide"
+if [ ! -x "$binary" ]; then
+    avin build "$package" -O0
+fi
+exec "$binary" "$@"
