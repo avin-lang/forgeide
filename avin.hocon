@@ -1,15 +1,6 @@
 package { name = "forgeide", version = "0.1.0" }
 dependencies {
-  ui { path = "../../../stuff/codex/ui" }
-  editor { path = "../../../stuff/codex/editor" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.7" }
+  uihighlight { git = "github.com/avin-lang/ui-highlight", version = "0.0.1" }
   lsp { git = "github.com/avin-lang/lsp", version = "0.0.2" }
-}
-c-libraries {
-  desktop {
-    include = ["native"]
-    headers = ["desktop.h"]
-    sources = ["native/desktop.c"]
-    link = ["objc"]
-    frameworks = ["AppKit", "Foundation"]
-  }
 }

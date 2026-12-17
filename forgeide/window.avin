@@ -1,228 +1,203 @@
 module forgeide
 import avin.fs
-import ui
-import ui.{Frame, Paint}
-import editor.{bound, prefix, suffix}
 
-private val accent = 0x73DFCB
-private val dim = 0x91A5BF
-private val bright = 0xE0EAF8
-private val panel = 0x161F2C
-private val edge = 0x283548
+import dev.avinlang.ui.{
+  Dock, DockArrangement, DockEdge, IntSignal, Key, Press, dock, intSignal, invalidate
+}
 
-private makeTools() -> ToolWindows
-  val t = ToolWindows()
-  t.init()
-  t.fit(1180, 752)
-  t
+/// What the window does outside itself, handed in so the shortcuts run the same with no window:
+/// `browse` puts up a chooser, a file one or, with `folder`, a folder one, starting at a location
+/// and handing a chosen path or the reason it failed to its answers; `terminal` opens a terminal in
+/// a directory, answering whether it could; `quit` ends the frame loop; and `focus` gives the
+/// keyboard to the view with an id, or to none for 0.
+class Host(
+    val browse: (bool, string, string -> unit, string -> unit) -> unit,
+    val terminal: string -> bool,
+    val quit: () -> unit,
+    val focus: int -> unit,
+)
 
-class Window(val ws: Workspace)
-  val tools = makeTools()
+/// The tool windows, by id, and the names their headers and the strip show.
+val toolIds = ["project", "structure", "files"]
+val toolNames = ["Project", "Structure", "Open Files"]
 
-  private var width = 1180
-  private var height = 780
-  private var mx = 0
-  private var my = 0
-  private var drag = ""
-  private var last = Vector.empty[Paint]()
-  private var stale = true
-  private var measure = 0
-  private val tabWidth = 182
-  private val bar = 40
-  private val row = 24
-  private val status = 28
+/// The window's state beyond the workspace: the dock and the scroll offsets of the tool lists, and
+/// what its keys, taps and close request do.
+private makeDock() -> Dock
+  val d = dock(intSignal(260), intSignal(260), intSignal(220))
+  _ = d.register("project", DockEdge.Left, true)
+  _ = d.register("structure", DockEdge.Right)
+  _ = d.register("files", DockEdge.Bottom)
+  d
 
-  draw(w: int, h: int, m: int) -> Vector[Paint]
-    if !stale && w == width && h == height && measure == m then return last
-    width = w
-    height = h
-    measure = m
-    stale = false
-    val f = Frame(w, h, if m < 1 then 80 else m)
-    f.fill(0, 0, w, h, 0x101721)
-    tools.fit(w, h - status)
-    val center = tools.docks.center
-    val side = center.x
-    val right = side + center.w
-    if center.w > 0 && center.h > 0
-      f.clip(side, 0, center.w, center.h)
-      if ws.current is Some(t)
-        val capacity = bound((right - side - 76) / tabWidth - 1, 100) + 1
-        if ws.active < ws.tabStart then ws.tabStart = ws.active
-        if ws.active >= ws.tabStart + capacity then ws.tabStart = ws.active - capacity + 1
-        f.clip(side, 0, bound(right - side - 76, w), bar)
-        for j in 0 ..< capacity
-          val i = ws.tabStart + j
-          if i >= ws.tabs.length then break
-          val tab = ws.tabs(i)
-          val x = side + j * tabWidth
-          if ws.active == i
-            f.fill(x, 0, tabWidth, bar, 0x202C3C)
-            f.fill(x, bar - 2, tabWidth, 2, accent)
-          f.label(
-            x + 12,
-            11,
-            tabWidth - 42,
-            if ws.active == i then bright else dim,
-            (if tab.doc.dirty then "* " else "") + tab.name
-          )
-          f.label(x + tabWidth - 23, 11, 18, dim, "x")
-        f.unclip()
-        f.label(right - 60, 11, 58, accent, "Save")
-        f.label(side + 16, bar + 7, right - side - 22, dim, fs.relativeTo(t.path, ws.root).getOrElse(t.path))
-        t.pane.paint(f, side, bar + 34, right - side, center.h - bar - 34)
-      else
-        val x = side + 48
-        f.label(x, 115, right - x, accent, if ws.root == "" then "Welcome to forgeide" else "forgeide  /  Project")
-        f.label(
-          x,
-          154,
-          right - x,
-          bright,
-          if ws.root == "" then "Click Open or press Cmd O to choose a file or folder." else "Choose a file in the sidebar to start editing."
-        )
-        f.label(x, 202, right - x, dim, "Cmd O      Open a file or folder")
-        f.label(x, 230, right - x, dim, "Cmd F      Find in file")
-        f.label(x, 258, right - x, dim, "Cmd L      Go to line or line:column")
-        f.label(x, 286, right - x, dim, "Cmd B      Toggle sidebar")
-        f.label(x, 342, right - x, dim, "Cmd N      New file")
-        f.label(x, 370, right - x, dim, "Cmd T      Open Terminal")
-        f.label(x, 314, right - x, dim, "Cmd .      Show hidden entries")
-      f.unclip()
-    tools.paint(f, ws, mx, my)
-    f.fill(0, h - status, w, status, 0x203246)
-    val info = if ws.notice != "" then ws.notice else ws.root
-    f.label(14, h - 23, w - 272, if ws.notice == "" then dim else 0xFFCE87, info)
-    if ws.current is Some(t)
-      val p = t.doc.caret
-      f.label(w - 250, h - 23, 246, accent, s"UTF-8   Ln ${p.row+1}   Col ${p.col+1}")
-    if ws.prompt != "" || ws.closeMode != ""
-      val x = bound((w - 680) / 2, w)
-      val size = if w < 680 then w else 680
-      f.fill(x, 44, size, 72, edge)
-      f.fill(x, 44, size, 2, accent)
-      if ws.closeMode != ""
-        f.label(
-          x + 14,
-          55,
-          size - 26,
-          bright,
-          if ws.closeMode == "quit" then "Quit and discard ALL unsaved edits?" else "Discard edits to this file?"
-        )
-        f.label(x + 14, 84, size - 26, 0xFFCE87, "Cmd D  Discard     Esc  Cancel")
-      else
-        f.label(x + 14, 55, size - 26, accent, ws.prompt + "    Enter to confirm    Esc to cancel")
-        f.label(
-          x + 14,
-          84,
-          size - 26,
-          bright,
-          ws.input.chars.takeRight(bound(f.cells(size - 55), 100)).mkString("") + "|"
-        )
-    last = f.commands
-    last
+private isEscape(k: Key) -> bool = k match
+  Key.Escape -> true
+  _ -> false
 
-  private browse()
-    val path = choosePath(ws.root)
-    if path != ""
-      ws.acceptPath(path)
-      tools.docks.show("Project")
+private isEnter(k: Key) -> bool = k match
+  Key.Enter -> true
+  _ -> false
 
-  private ask(mode: string)
-    ws.input = ""
-    ws.prompt = mode
+private isTab(k: Key) -> bool = k match
+  Key.Tab -> true
+  _ -> false
 
-  private down(x: int, y: int)
-    if ws.prompt != "" || ws.closeMode != "" then return
-    if y >= height - status then return
-    val action = tools.down(ws, x, y)
-    if action != ""
-      if action == "resize" then drag = action
-      else if action == "open" then browse()
-      else if action == "new" then ask("New file")
-      return
-    val center = tools.docks.center
-    val side = center.x
-    if y < bar
-      if x >= side + center.w - 76 then ws.save()
-      else
-        val i = ws.tabStart + (x - side) / tabWidth
-        if i < ws.tabs.length
-          ws.activate(i)
-          if (x - side) % tabWidth >= tabWidth - 30 then ws.closeTab(false)
-    else if y >= bar + 34 && y < height - status
-      if ws.current is Some(t)
-        t.pane.click(x, y, false)
-        drag = "select"
+class Forge(val ws: Workspace, val host: Host)
+  val dock: Dock = makeDock()
+  val projectTop: IntSignal = intSignal(0)
+  val structureTop: IntSignal = intSignal(0)
+  val filesTop: IntSignal = intSignal(0)
+  val outline = Outline()
+  private var focused = 0
 
-  private key(k: int, mods: int)
-    val cmd = (mods & 0xC0) != 0 || (mods & 0xC00) != 0
-    val shift = (mods & 3) != 0
-    if ws.closeMode != ""
-      if cmd && k == 7
-        if ws.closeMode == "quit" then ui.stop() else ws.closeTab(true)
-      if k == 41 then ws.closeMode = ""
-      return
+  /// Where the keyboard belongs: the prompt's field while one is up, nowhere while a confirmation
+  /// is, and otherwise the active tab's editor when the editor area shows; 0 is nowhere.
+  focusTarget -> int
+    if ws.prompt is Some(k) then return promptId(k)
+    if ws.confirm.nonEmpty || !centerShown then return 0
+    ws.current.map(t -> t.editorId).getOrElse(0)
+
+  /// Moves the keyboard when where it belongs has changed: a prompt opened or closed, a tab opened,
+  /// switched or closed, a confirmation put up, or a tool maximized or restored. A view the user
+  /// tapped keeps it until one of those happens.
+  settleFocus()
+    val want = focusTarget
+    if want != focused
+      focused = want
+      host.focus(want)
+
+  /// The arrangement's text, as it is saved between runs.
+  layout -> string = dock.arrangement().toText()
+
+  /// Takes on a saved arrangement; a text that is not one changes nothing and answers why.
+  restoreLayout(text: string) -> Result[unit, string]
+    DockArrangement.parse(text) match
+      Ok(a) ->
+        dock.apply(a)
+        Ok(())
+      Err(e) -> Err(s"line ${e.line}: ${e.message}")
+
+  /// Whether the editor area shows: no tool is maximized over it.
+  centerShown -> bool = dock.maximized().isEmpty
+
+  toggleTool(i: int)
+    if toolIds.lift(i) is Some(id) then dock.toggle(id)
+
+  /// Puts up the chooser, a folder one or a file one, and opens what is chosen.
+  browse(folder: bool)
+    host.browse(
+      folder,
+      if ws.root == "" then "" else ws.root + "/",
+      path ->
+        ws.acceptPath(path)
+        dock.show("project")
+        changed(),
+      message ->
+        ws.notice = message
+        changed()
+    )
+
+  // Something a tap or an answer did: the keyboard follows it, and the tree is built again.
+  private changed()
+    settleFocus()
+    invalidate()
+
+  terminal()
+    if !host.terminal(ws.root) then ws.notice = "Could not open Terminal"
+
+  /// Cmd Q: quits at once with nothing unsaved, and otherwise asks first.
+  requestQuit()
+    if ws.dirty then ws.confirm = Some(Confirm.DiscardAll) else host.quit()
+
+  /// The window's close request: `true` lets it close; with unsaved edits it asks first and answers
+  /// `false`, keeping the window open.
+  onQuit() -> bool
+    if !ws.dirty then return true
+    ws.prompt = None
+    ws.confirm = Some(Confirm.DiscardAll)
+    settleFocus()
+    invalidate()
+    false
+
+  /// Cmd D at the confirmation: throws the edits away.
+  discard()
+    ws.confirm match
+      Some(Confirm.DiscardAll) ->
+        ws.confirm = None
+        host.quit()
+      Some(Confirm.DiscardTab) -> ws.closeTab(true)
+      None -> ()
+
+  /// Every key the window hears, before the focused view: `true` for forgeide's own, which the view
+  /// then never sees, and `false` for the rest, so the editor and the prompt keep their editing keys.
+  onKey(p: Press) -> bool
+    val taken = dispatch(p)
+    settleFocus()
+    invalidate()
+    taken
+
+  private dispatch(p: Press) -> bool
+    val letter = p.key match
+      Key.Typed(s) -> if p.cmd then s else ""
+      _ -> ""
+    if ws.confirm.nonEmpty
+      if letter == "d" then discard()
+      else if isEscape(p.key) then ws.confirm = None
+      return true
     ws.notice = ""
-    if ws.prompt != ""
-      if k == 41 then ws.prompt = ""
-      else if k == 42 && ws.input != "" then ws.input = prefix(ws.input, ws.input.charCount - 1)
-      else if cmd && k == 25 then ws.input += ui.clipboard().split("\n")(0)
-      else if k == 40 || k == 88 then ws.submit()
-      return
-    if cmd && k == 22 then ws.save()
-    else if cmd && k == 17 then ask("New file")
-    else if cmd && k == 18
-      if shift then ask("Open") else browse()
-    else if cmd && k == 23
-      if openTerminal(ws.root) == 0 then ws.notice = "Could not open Terminal"
-    else if cmd && k == 5 then tools.toggle(0)
-    else if cmd && k >= 30 && k <= 32 then tools.toggle(k - 30)
-    else if k == 41 then tools.docks.restore()
-    else if cmd && k == 55
-      ws.hidden = !ws.hidden
-      ws.refresh()
-    else if cmd && k == 21 then ws.refresh()
-    else if cmd && k == 26 then ws.closeTab(false)
-    else if cmd && k == 20
-      if ws.dirty then ws.closeMode = "quit" else ui.stop()
-    else if tools.docks.center.w > 0 && ws.current is Some(t)
-      if cmd && k == 9 then ask("Find")
-      else if cmd && k == 15 then ask("Go to line:column")
-      else if cmd && k == 10
-        if !t.doc.findNext(ws.query) then ws.notice = "No match" else t.pane.reveal()
-      else if cmd && (k == 47 || k == 48 || k == 43)
-        val step = if k == 47 || shift then -1 else 1
-        ws.activate((ws.active + step + ws.tabs.length) % ws.tabs.length)
-      else t.pane.key(k, cmd, shift)
-
-  event(kind: string, x: int, y: int, s: string) -> bool
-    if kind != "move" then stale = true
-    if kind == "quit"
-      if !ws.dirty then return false
-      ws.closeMode = "quit"
-    else if kind == "key" then key(x, y)
-    else if kind == "text" && ws.closeMode == ""
-      if ws.prompt != "" then ws.input += s
-      else if tools.docks.center.w > 0 && ws.current is Some(t)
-        t.doc.insert(s)
-        t.pane.reveal()
-    else if kind == "wheel"
-      val dy = if y == 0 then 0 else if y / 10 == 0 then (if y < 0 then -1 else 1) else y / 10
-      if !tools.scroll(ws, mx, my, dy) && ws.current is Some(t) then t.pane.scroll(x / 8, dy)
-    else if kind == "down"
-      mx = x
-      my = y
-      down(x, y)
-    else if kind == "up"
-      tools.docks.endResize()
-      drag = ""
-    else if kind == "move"
-      val c = tools.docks.center
-      stale = stale || drag != "" || mx < c.x || x < c.x || mx >= c.x + c.w || x >= c.x + c.w || my >= c.h || y >= c.h
-      mx = x
-      my = y
-      if drag == "resize"
-        tools.docks.resize(x, y)
-      else if drag == "select" && ws.current is Some(t) then t.pane.click(x, y, true)
+    if ws.prompt.nonEmpty
+      if isEscape(p.key)
+        ws.prompt = None
+        return true
+      if isEnter(p.key)
+        ws.submit()
+        return true
+      return letter != "" && !["a", "c", "v", "x", "z"].contains(letter)
+    if isEscape(p.key)
+      dock.restore()
+      return true
+    if p.cmd && isTab(p.key) && ws.current.nonEmpty && centerShown
+      ws.cycleTab(if p.shift then -1 else 1)
+      return true
+    if letter == "s" then ws.save()
+    else if letter == "n" then ws.ask(PromptKind.NewFile)
+    else if letter == "o"
+      if p.shift then ws.ask(PromptKind.OpenPath) else browse(false)
+    else if letter == "t" then terminal()
+    else if letter == "b" then toggleTool(0)
+    else if letter == "1" || letter == "2" || letter == "3" then toggleTool(letter.toInt() - 1)
+    else if letter == "." then ws.toggleHidden()
+    else if letter == "r" then ws.refresh()
+    else if letter == "w" then ws.closeTab(false)
+    else if letter == "q" then requestQuit()
+    else if ws.current.isEmpty || !centerShown then return false
+    else if letter == "f" then ws.ask(PromptKind.Find)
+    else if letter == "l" then ws.ask(PromptKind.GoTo)
+    else if letter == "g" then ws.findNext()
+    else if letter == "[" then ws.cycleTab(-1)
+    else if letter == "]" then ws.cycleTab(1)
+    else return false
     true
+
+  /// A tap on a file or folder row of the project tree.
+  chooseEntry(i: int)
+    if ws.entries.lift(i) is Some(e) && !e.folder then dock.restore()
+    ws.choose(i)
+    changed()
+
+  /// A tap on a row of Open Files.
+  chooseTab(i: int)
+    if i < ws.tabs.length
+      ws.activate(i)
+      dock.restore()
+      changed()
+
+  /// A tap on a row of Structure: the caret goes to the declaration.
+  chooseDeclaration(row: int)
+    if ws.current is Some(t)
+      t.jump(row + 1, 1)
+      dock.restore()
+      changed()
+
+  /// The path of the active tab as the editor's heading shows it.
+  shownPath(t: Tab) -> string = fs.relativeTo(t.path, ws.root).getOrElse(t.path)

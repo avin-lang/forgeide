@@ -1,34 +1,70 @@
 import avin.fs
 import avin.process
-import ui
-import forgeide.{Window, Workspace}
+import avin.process.Command
+
+import dev.avinlang.ui.{
+  DialogResult, app, focus, focusNone, invalidate, openFile, openFolder, run, saveFrame, stop
+}
+
+import forgeide.{Forge, Host, Workspace, forgeTheme, screen}
+
+private answer(r: DialogResult, chosen: string -> unit, failed: string -> unit) = r match
+  DialogResult.Chosen(paths) -> chosen(paths(0))
+  DialogResult.Cancelled -> ()
+  DialogResult.Failed(m) -> failed(m)
+
+private desktop() -> Host =
+  Host(
+    (folder, location, chosen, failed) ->
+      if folder then openFolder(r -> answer(r, chosen, failed), location = location)
+      else openFile(r -> answer(r, chosen, failed), location = location),
+    dir ->
+      val at = if dir == "" then process.homeDir().getOrElse("/") else dir
+      Command("open", "-a", "Terminal", at).run() match
+        Ok(s) -> s.isSuccess
+        Err(_) -> false,
+    () -> stop(),
+    id -> if id == 0 then focusNone() else focus(id)
+  )
 
 main(args: Vector[string]) -> int
-  val ws = Workspace()
   val capture = args.length >= 2 && args(args.length - 2) == "--screenshot"
   val shot = if capture then args.last else ""
+  val ws = Workspace()
   if args.length > (if capture then 2 else 0)
     ws.acceptPath(fs.absolute(args(0)).getOrElse(args(0)))
-  val win = Window(ws)
-  val layout = process.homeDir().map(home -> fs.join(home, "Library/Application Support/forgeide/docks-v1"))
-  if !capture && layout is Some(path)
-    if fs.readText(path) is Ok(record) then win.tools.docks.load(record)
-  val startLayout = win.tools.docks.snapshot
+  val forge = Forge(ws, desktop())
+  val saved = process.homeDir().map(
+    home -> fs.join(home, "Library/Application Support/forgeide/dock-v2")
+  )
+  if !capture && saved is Some(file)
+    if fs.readText(file) is Ok(record) then _ = forge.restoreLayout(record)
+  val startLayout = forge.layout
   var frames = 0
-  val tree = () -> ui.surface((w, h, m) -> win.draw(w, h, m))
-  val tick = (dt: real) ->
-    ui.handlePosted()
+  val tree = () ->
     if shot != ""
       frames += 1
-      if frames == 1 then ui.saveFrame(shot) else ui.stop()
-  val send = (kind: string, x: int, y: int, s: string) -> win.event(kind, x, y, s)
+      if frames == 1 then saveFrame(shot) else stop()
+      invalidate()
+    screen(forge)
   val mono = "/System/Library/Fonts/Supplemental/Andale Mono.ttf"
   val font = if fs.isFile(mono) then mono else "/System/Library/Fonts/SFNSMono.ttf"
-  ui.run(ui.desktop("forgeide", tree, send, font, tick, shot != "")) match
+  val window = app(
+    "forgeide",
+    tree,
+    () -> 0x101721,
+    width = 1180,
+    height = 780,
+    onKey = p -> forge.onKey(p),
+    onQuit = () -> forge.onQuit(),
+    font = font,
+    theme = () -> forgeTheme(),
+  )
+  run(window) match
     Ok(_) ->
-      val lastLayout = win.tools.docks.snapshot
-      if !capture && startLayout != lastLayout && layout is Some(path)
-        if fs.writeTextAtomic(path, lastLayout, true) is Err(e) then eprintln(e.message)
+      val lastLayout = forge.layout
+      if !capture && startLayout != lastLayout && saved is Some(file)
+        if fs.writeTextAtomic(file, lastLayout, true) is Err(e) then eprintln(e.message)
       0
     Err(message) ->
       eprintln(message)
