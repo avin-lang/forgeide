@@ -102,8 +102,10 @@ class Forge(val ws: Workspace, val host: Host)
     settleFocus()
     invalidate()
 
+  /// Cmd T: a terminal in the folder of the file being edited, or the project's with no file open.
   terminal()
-    if !host.terminal(ws.root) then ws.notice = "Could not open Terminal"
+    val dir = ws.current.flatMap(t -> fs.parent(t.path)).getOrElse(ws.root)
+    if !host.terminal(dir) then ws.notice = "Could not open Terminal"
 
   /// Cmd Q: quits at once with nothing unsaved, and otherwise asks first.
   requestQuit()

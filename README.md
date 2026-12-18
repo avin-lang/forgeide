@@ -6,7 +6,7 @@ A small macOS project browser and programmer's editor in Avin. Open a directory 
 bin/forgeide
 ```
 
-With no argument the launcher opens a welcome window. Click Open in the Project tool for the native macOS folder chooser, or press Cmd O for the file chooser. Pass a path to open it directly, or pass a dot to open the current directory. Cmd T opens Terminal.app at the project root or your home directory when no folder is open. The launcher builds a missing binary. After source changes run `avin build -O0` from this repository to update it.
+With no argument the launcher opens a welcome window. Click Open in the Project tool for the native macOS folder chooser, or press Cmd O for the file chooser. Pass a path to open it directly, or pass a dot to open the current directory. Cmd T opens Terminal.app in the folder of the file being edited, or at the project root with no file open, or your home directory when no folder is open. The launcher builds a missing binary. After source changes run `avin build -O0` from this repository to update it.
 
 ![forgeide with an Avin source file open](preview.png)
 
