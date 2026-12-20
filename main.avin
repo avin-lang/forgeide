@@ -28,7 +28,7 @@ private desktop() -> Host =
   )
 
 main(args: Vector[string]) -> int
-  val capture = args.length >= 2 && args(args.length - 2) == "--screenshot"
+  val capture = args.length >= 2 and args(args.length - 2) == "--screenshot"
   val shot = if capture then args.last else ""
   val ws = Workspace()
   if args.length > (if capture then 2 else 0)
@@ -37,7 +37,7 @@ main(args: Vector[string]) -> int
   val saved = process.homeDir().map(
     home -> fs.join(home, "Library/Application Support/forgeide/dock-v2")
   )
-  if !capture && saved is Some(file)
+  if not capture and saved is Some(file)
     if fs.readText(file) is Ok(record) then _ = forge.restoreLayout(record)
   val startLayout = forge.layout
   var frames = 0
@@ -63,7 +63,7 @@ main(args: Vector[string]) -> int
   run(window) match
     Ok(_) ->
       val lastLayout = forge.layout
-      if !capture && startLayout != lastLayout && saved is Some(file)
+      if not capture and startLayout != lastLayout and saved is Some(file)
         if fs.writeTextAtomic(file, lastLayout, true) is Err(e) then eprintln(e.message)
       0
     Err(message) ->

@@ -54,7 +54,7 @@ class Forge(val ws: Workspace, val host: Host)
   /// is, and otherwise the active tab's editor when the editor area shows; 0 is nowhere.
   focusTarget -> int
     if ws.prompt is Some(k) then return promptId(k)
-    if ws.confirm.nonEmpty || !centerShown then return 0
+    if ws.confirm.nonEmpty or not centerShown then return 0
     ws.current.map(t -> t.editorId).getOrElse(0)
 
   /// Moves the keyboard when where it belongs has changed: a prompt opened or closed, a tab opened,
@@ -105,7 +105,7 @@ class Forge(val ws: Workspace, val host: Host)
   /// Cmd T: a terminal in the folder of the file being edited, or the project's with no file open.
   terminal()
     val dir = ws.current.flatMap(t -> fs.parent(t.path)).getOrElse(ws.root)
-    if !host.terminal(dir) then ws.notice = "Could not open Terminal"
+    if not host.terminal(dir) then ws.notice = "Could not open Terminal"
 
   /// Cmd Q: quits at once with nothing unsaved, and otherwise asks first.
   requestQuit()
@@ -114,7 +114,7 @@ class Forge(val ws: Workspace, val host: Host)
   /// The window's close request: `true` lets it close; with unsaved edits it asks first and answers
   /// `false`, keeping the window open.
   onQuit() -> bool
-    if !ws.dirty then return true
+    if not ws.dirty then return true
     ws.prompt = None
     ws.confirm = Some(Confirm.DiscardAll)
     settleFocus()
@@ -154,11 +154,11 @@ class Forge(val ws: Workspace, val host: Host)
       if isEnter(p.key)
         ws.submit()
         return true
-      return letter != "" && !["a", "c", "v", "x", "z"].contains(letter)
+      return letter != "" and not ["a", "c", "v", "x", "z"].contains(letter)
     if isEscape(p.key)
       dock.restore()
       return true
-    if p.cmd && isTab(p.key) && ws.current.nonEmpty && centerShown
+    if p.cmd and isTab(p.key) and ws.current.nonEmpty and centerShown
       ws.cycleTab(if p.shift then -1 else 1)
       return true
     if letter == "s" then ws.save()
@@ -167,12 +167,12 @@ class Forge(val ws: Workspace, val host: Host)
       if p.shift then ws.ask(PromptKind.OpenPath) else browse(false)
     else if letter == "t" then terminal()
     else if letter == "b" then toggleTool(0)
-    else if letter == "1" || letter == "2" || letter == "3" then toggleTool(letter.toInt() - 1)
+    else if letter == "1" or letter == "2" or letter == "3" then toggleTool(letter.toInt() - 1)
     else if letter == "." then ws.toggleHidden()
     else if letter == "r" then ws.refresh()
     else if letter == "w" then ws.closeTab(false)
     else if letter == "q" then requestQuit()
-    else if ws.current.isEmpty || !centerShown then return false
+    else if ws.current.isEmpty or not centerShown then return false
     else if letter == "f" then ws.ask(PromptKind.Find)
     else if letter == "l" then ws.ask(PromptKind.GoTo)
     else if letter == "g" then ws.findNext()
@@ -183,7 +183,7 @@ class Forge(val ws: Workspace, val host: Host)
 
   /// A tap on a file or folder row of the project tree.
   chooseEntry(i: int)
-    if ws.entries.lift(i) is Some(e) && !e.folder then dock.restore()
+    if ws.entries.lift(i) is Some(e) and not e.folder then dock.restore()
     ws.choose(i)
     changed()
 

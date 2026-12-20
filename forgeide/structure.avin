@@ -11,10 +11,10 @@ private val keywords = [
 /// at the left margin.
 private declares(s: string, margin: bool) -> bool
   if keywords.exists(k -> s.startsWith(k)) then return true
-  if !s.contains("(") then return false
+  if not s.contains("(") then return false
   val name = s.before("(").getOrElse("")
-  name.nonEmpty && name.chars.forall(c -> c.isLetterOrDigit || c == '_') && (
-    s.contains(" -> ") || s.contains(") =") || margin
+  name.nonEmpty and name.chars.forall(c -> c.isLetterOrDigit or c == '_') and (
+    s.contains(" -> ") or s.contains(") =") or margin
   )
 
 /// The declarations the Structure tool lists: each one's row and its line up to any ` = `, at most
@@ -23,7 +23,7 @@ declarations(lines: Vector[string]) -> Vector[(int, string)]
   val out = Buffer[(int, string)]()
   for i in 0 ..< lines.length
     val s = lines(i).trim.stripPrefix("private ")
-    if s == "" || s.startsWith("//") || s.startsWith("#") then continue
+    if s == "" or s.startsWith("//") or s.startsWith("#") then continue
     if declares(s, lines(i) == s) then out.addOne(
       (i, s.before(" = ").getOrElse(s).chars.take(120).mkString(""))
     )
@@ -42,7 +42,7 @@ class Outline
     tab match
       Some(t) ->
         val now = t.doc.text()
-        if t.serial == serial && now == text then return false
+        if t.serial == serial and now == text then return false
         val fresh = t.serial != serial
         serial = t.serial
         text = now

@@ -63,7 +63,7 @@ class Tab(val path: string, val serial: int, private var disk: string)
       Outcome.Copy(t) -> _ = setClipboardText(t)
       Outcome.Cut(t) -> _ = setClipboardText(t)
       Outcome.Paste ->
-        if live is Some(e) && clipboardText() is Some(t) then e.paste(t)
+        if live is Some(e) and clipboardText() is Some(t) then e.paste(t)
       _ -> ()
 
   editor() -> Editor
@@ -80,10 +80,10 @@ class Tab(val path: string, val serial: int, private var disk: string)
   dirty -> bool = doc.dirty()
 
   save() -> Result[unit, string]
-    if !doc.dirty() then return Ok(())
+    if not doc.dirty() then return Ok(())
     val info = fs.linkMetadata(path).mapErr(e -> e.message)?
-    if !info.isFile || info.links != 1 then return Err("Refusing to replace a link or special file")
-    if info.size != long(disk.byteLength) || fs.readText(path).mapErr(e -> e.message)? != disk
+    if not info.isFile or info.links != 1 then return Err("Refusing to replace a link or special file")
+    if info.size != long(disk.byteLength) or fs.readText(path).mapErr(e -> e.message)? != disk
       return Err("File changed on disk. Save cancelled")
     val next = doc.text()
     fs.writeTextAtomic(path, next).mapErr(e -> e.message)?
@@ -122,24 +122,24 @@ class Workspace
 
   current -> Option[Tab] = tabs.lift(active)
   dirty -> bool = tabs.exists(t -> t.dirty)
-  overlay -> bool = prompt.nonEmpty || confirm.nonEmpty
+  overlay -> bool = prompt.nonEmpty or confirm.nonEmpty
 
   private collect(dir: string, depth: int, out: Buffer[Entry])
     fs.list(dir) match
       Err(e) -> notice = e.message
       Ok(items) ->
         for item in items.sortBy(t -> (if t.isDir then "0" else "1") + t.name.toLower)
-          if !hidden && item.name.startsWith(".") then continue
-          if !item.isDir && !item.isFile then continue
+          if not hidden and item.name.startsWith(".") then continue
+          if not item.isDir and not item.isFile then continue
           val path = fs.join(dir, item.name)
           out.addOne(Entry(path, item.name, depth, item.isDir))
-          if item.isDir && expanded.contains(path) then collect(path, depth + 1, out)
+          if item.isDir and expanded.contains(path) then collect(path, depth + 1, out)
 
   /// Opens what a chooser or a typed path named. A file with no project open makes its folder the
   /// project; the empty path, a cancelled chooser, changes nothing.
   acceptPath(path: string)
     if path == "" then return
-    if root == "" && !fs.isDir(path)
+    if root == "" and not fs.isDir(path)
       if fs.parent(path) is Some(dir) then open(dir)
     open(path)
 
@@ -150,7 +150,7 @@ class Workspace
     entries = out.toVector
 
   toggleHidden()
-    hidden = !hidden
+    hidden = not hidden
     refresh()
 
   open(path: string)
@@ -169,7 +169,7 @@ class Workspace
       notice = e.message
       return
     val info = metadata.getOrElse(fail("metadata"))
-    if !info.isFile || info.size > 4194304
+    if not info.isFile or info.size > 4194304
       notice = "Open a regular UTF-8 file up to 4 MiB"
       return
     fs.readBytes(path) match
@@ -181,7 +181,7 @@ class Workspace
         string.fromUtf8(bytes) match
           Err(_) -> notice = "Invalid UTF-8"
           Ok(s) ->
-            if s.contains("\r\n") && s.replace("\r\n", "").contains("\n")
+            if s.contains("\r\n") and s.replace("\r\n", "").contains("\n")
               notice = "Mixed line endings. Open cancelled"
               return
             serials += 1
@@ -196,7 +196,7 @@ class Workspace
 
   /// Steps `step` tabs along, wrapping round.
   cycleTab(step: int)
-    if tabs.nonEmpty then activate(((active + step) % tabs.length + tabs.length) % tabs.length)
+    if tabs.nonEmpty then activate(((active + step) rem tabs.length + tabs.length) rem tabs.length)
 
   /// A tap on row `i` of the tree: a folder opens or closes, a file opens in a tab.
   choose(i: int)
@@ -217,7 +217,7 @@ class Workspace
   /// Closes the active tab, asking first when it has edits and `discard` is not given.
   closeTab(discard: bool)
     if current is Some(t)
-      if t.dirty && !discard
+      if t.dirty and not discard
         confirm = Some(Confirm.DiscardTab)
         return
       tabs = tabs.take(active) ++ tabs.drop(active + 1)
@@ -251,7 +251,7 @@ class Workspace
   /// Selects the next match of the last query after the caret, wrapping round.
   findNext()
     if current is Some(t)
-      if query == "" || !t.doc.findNext(query) then notice = "No match"
+      if query == "" or not t.doc.findNext(query) then notice = "No match"
 
   /// Puts the caret where `typed`, `line` or `line:column`, says.
   goTo(typed: string)
@@ -259,7 +259,7 @@ class Workspace
       val parts = typed.split(":")
       val line = parts(0).trim.toIntOption().getOrElse(0)
       val col = if parts.length > 1 then parts(1).trim.toIntOption().getOrElse(0) else 1
-      if line > 0 && col > 0 && parts.length <= 2 then t.jump(
+      if line > 0 and col > 0 and parts.length <= 2 then t.jump(
         line,
         col,
       ) else notice = "Use line or line:column"

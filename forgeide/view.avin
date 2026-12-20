@@ -196,7 +196,7 @@ private listRow(
     row(
       [
         label(marker, accent).frame(markerWidth, 18),
-        label(name, if selected || marker != "" then bright else dim),
+        label(name, if selected or marker != "" then bright else dim),
       ]
     )
       .pad(top = 3, bottom = 3, left = 14 + indent)
