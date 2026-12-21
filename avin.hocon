@@ -1,6 +1,6 @@
-package { name = "forgeide", version = "0.1.0" }
+package { name = "forgeide", version = "0.1.0", avin = "0.0.81" }
 dependencies {
-  ui { git = "github.com/avin-lang/ui", version = "0.0.7" }
-  uihighlight { git = "github.com/avin-lang/ui-highlight", version = "0.0.3" }
-  lsp { git = "github.com/avin-lang/lsp", version = "0.0.2" }
+  ui { git = "github.com/avin-lang/ui", version = "0.0.8" }
+  uihighlight { git = "github.com/avin-lang/ui-highlight", version = "0.0.4" }
+  lsp { git = "github.com/avin-lang/lsp", version = "0.0.3" }
 }
