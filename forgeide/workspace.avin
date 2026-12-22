@@ -257,8 +257,8 @@ class Workspace
   goTo(typed: string)
     if current is Some(t)
       val parts = typed.split(":")
-      val line = parts(0).trim.toIntOption().getOrElse(0)
-      val col = if parts.length > 1 then parts(1).trim.toIntOption().getOrElse(0) else 1
+      val line = parts(0).trim.toIntOption.getOrElse(0)
+      val col = if parts.length > 1 then parts(1).trim.toIntOption.getOrElse(0) else 1
       if line > 0 and col > 0 and parts.length <= 2 then t.jump(
         line,
         col,
