@@ -240,7 +240,7 @@ private structureTool(f: Forge) -> View =
           entries.map(
             e -> listRow(
               0,
-              (e.0 + 1).toString(),
+              (e.0 + 1).toString,
               44,
               e.1,
               e.0 == caret,
