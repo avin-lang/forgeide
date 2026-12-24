@@ -6,33 +6,32 @@ private val keywords = [
   "function "
 ]
 
-/// Whether a line, trimmed and without a leading `private `, reads as a declaration: it starts with a
-/// declaring keyword, or it is a call-shaped name followed by a result arrow or `) =`, or one written
-/// at the left margin.
+// Whether a line, trimmed and without a leading `private `, reads as a declaration: it starts with a
+// declaring keyword, or it is a call-shaped name followed by a result arrow or `) =`, or one written
+// at the left margin.
 private declares(s: string, margin: bool) -> bool
   if keywords.exists(k -> s.startsWith(k)) then return true
   if not s.contains("(") then return false
   val name = s.before("(").getOrElse("")
-  name.nonEmpty and name.chars.forall(c -> c.isLetterOrDigit or c == '_') and (
-    s.contains(" -> ") or s.contains(") =") or margin
-  )
+  name.nonEmpty and name.chars.forall(c -> c.isLetterOrDigit or c == '_') and (s.contains(" -> ")
+    or s.contains(") =")
+    or margin)
 
-/// The declarations the Structure tool lists: each one's row and its line up to any ` = `, at most
-/// 120 characters. It scans heuristically, so it can miss a symbol or list something that is not one.
+// The declarations the Structure tool lists: each one's row and its line up to any ` = `, at most
+// 120 characters. It scans heuristically, so it can miss a symbol or list something that is not one.
 declarations(lines: Vector[string]) -> Vector[(int, string)]
   val out = Buffer[(int, string)]()
-  for i in 0 ..< lines.length
+  for i in 0..<lines.length
     val s = lines(i).trim.stripPrefix("private ")
     if s == "" or s.startsWith("//") or s.startsWith("#") then continue
-    if declares(s, lines(i) == s) then out.addOne(
-      (i, s.before(" = ").getOrElse(s).chars.take(120).mkString(""))
-    )
+    if declares(s, lines(i) == s)
+      out.addOne((i, s.before(" = ").getOrElse(s).chars.take(120).mkString("")))
   out.toVector
 
-/// Every row of `doc`.
+// Every row of `doc`.
 linesOf(doc: Document) -> Vector[string] = Vector.tabulate(doc.lineCount(), i -> doc.line(i))
 
-/// The Structure tool's scan, kept until the tab or its text changes.
+// The Structure tool's scan, kept until the tab or its text changes.
 class Outline
   private var serial = -1
   private var text = ""

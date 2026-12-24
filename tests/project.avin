@@ -25,13 +25,8 @@ class Calls
       id -> focused = focused :+ id
     )
 
-private cmd(s: string, shift: bool = false) -> Press = Press(
-  Key.Typed(s),
-  shift,
-  false,
-  false,
-  true,
-)
+private cmd(s: string, shift: bool = false) -> Press =
+  Press(Key.Typed(s), shift, false, false, true)
 
 private plain(k: Key) -> Press = Press(k, false, false, false, false)
 
@@ -255,9 +250,7 @@ resolvePaths()
   ws.root = "/proj"
   assert(ws.resolve("src/z") == "/proj/src/z")
 
-@test(
-  "find selects the first match from the caret, then the next, wrapping, and says when there is none"
-)
+@test("find selects the first match from the caret, then the next, wrapping, and says when there is none")
 find()
   val tmp = temp("forge-find")
   defer tmp.close()
@@ -363,11 +356,7 @@ layoutRefused()
 @test("a layout naming an unknown tool keeps the known ones")
 layoutUnknown()
   val f = Forge(Workspace(), Calls().host())
-  assert(
-    f.restoreLayout(
-      "dock 1\nsizes 300 260 220\ntool ghost left shown\ntool structure right shown\n"
-    ).isOk
-  )
+  assert(f.restoreLayout("dock 1\nsizes 300 260 220\ntool ghost left shown\ntool structure right shown\n").isOk)
   assert(f.dock.visible("structure"))
   assert(f.dock.visible("project"))
 
@@ -483,9 +472,8 @@ focusPrompts()
   val newFile = promptId(PromptKind.NewFile)
   val open = promptId(PromptKind.OpenPath)
   assert(calls.focused == [editor, find, editor, goTo, editor, newFile, editor, open, editor])
-  assert(
-    [find, goTo, newFile, open].toSet.size == 4 and not ([find, goTo, newFile, open].contains(editor))
-  )
+  assert([find, goTo, newFile, open].toSet.size == 4
+    and not ([find, goTo, newFile, open].contains(editor)))
 
 @test("focus: opening and switching tabs focuses each tab's own editor")
 focusTabs()

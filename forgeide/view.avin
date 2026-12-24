@@ -24,8 +24,8 @@ private val promptColor = 0x283548
 private val tabWidth = 182
 private val tabsShown = 4
 
-/// The dark theme in forgeide's colours: what the editor, the prompt field and the scrollbars are
-/// drawn in.
+// The dark theme in forgeide's colours: what the editor, the prompt field and the scrollbars are
+// drawn in.
 forgeTheme() -> Theme =
   Theme.dark() with {
     primary = accent,
@@ -47,8 +47,8 @@ private act(f: () -> unit) -> () -> unit =
     f()
     invalidate()
 
-/// The whole window: the prompt or confirmation when one is up, the dock around the editor, the
-/// tool strip and the status bar.
+// The whole window: the prompt or confirmation when one is up, the dock around the editor, the
+// tool strip and the status bar.
 screen(f: Forge) -> View
   f.settleFocus()
   val parts = Buffer[View]()
@@ -65,7 +65,8 @@ private promptBar(f: Forge) -> View
       column(
         [
           label(
-            if c == Confirm.DiscardAll then "Quit and discard ALL unsaved edits?" else "Discard edits to this file?",
+            if c == Confirm.DiscardAll then "Quit and discard ALL unsaved edits?"
+            else "Discard edits to this file?",
             bright,
           ),
           label("Cmd D  Discard     Esc  Cancel", warn),
@@ -81,21 +82,20 @@ private promptBar(f: Forge) -> View
         ],
         8,
       )
-  val box = column(
-    [bar(680, 2, accent), body.pad(top = 9, right = 12, bottom = 9, left = 14)]
-  ).frame(680, 76)
+  val box = column([
+    bar(680, 2, accent),
+    body.pad(top = 9, right = 12, bottom = 9, left = 14),
+  ]).frame(680, 76)
   row([spacer(), box.background(promptColor), spacer()]).pad(top = 4, bottom = 4)
 
 private center(f: Forge) -> View
   f.ws.current match
     Some(t) ->
-      column(
-        [
-          tabStrip(f),
-          label(f.shownPath(t), dim).pad(top = 8, bottom = 8, left = 16),
-          t.editor().flex(),
-        ]
-      )
+      column([
+        tabStrip(f),
+        label(f.shownPath(t), dim).pad(top = 8, bottom = 8, left = 16),
+        t.editor().flex(),
+      ])
     None -> welcome(f)
 
 private welcome(f: Forge) -> View
@@ -109,16 +109,15 @@ private welcome(f: Forge) -> View
     "Cmd N      New file",
     "Cmd T      Open Terminal",
   ]
-  column(
-    [
-      label(if open then "Welcome to forgeide" else "forgeide  /  Project", accent),
-      label(
-        if open then "Click Open to choose a folder, or press Cmd O to choose a file." else "Choose a file in the sidebar to start editing.",
-        bright,
-      ).pad(top = 23),
-      column(keys.map(k -> label(k, dim)), 12).pad(top = 32),
-    ]
-  ).pad(top = 114, left = 48)
+  column([
+    label(if open then "Welcome to forgeide" else "forgeide  /  Project", accent),
+    label(
+      if open then "Click Open to choose a folder, or press Cmd O to choose a file."
+      else "Choose a file in the sidebar to start editing.",
+      bright,
+    ).pad(top = 23),
+    column(keys.map(k -> label(k, dim)), 12).pad(top = 32),
+  ]).pad(top = 114, left = 48)
 
 // The tabs, as many as fit from the first one shown, with the active one always among them.
 private tabStrip(f: Forge) -> View =
@@ -127,18 +126,16 @@ private tabStrip(f: Forge) -> View =
     if ws.active < ws.tabStart then ws.tabStart = ws.active
     if ws.active >= ws.tabStart + tabsShown then ws.tabStart = ws.active - tabsShown + 1
     val cells = Buffer[View]()
-    for j in ws.tabStart ..< ws.tabs.length
+    for j in ws.tabStart..<ws.tabs.length
       if j >= ws.tabStart + tabsShown then break
       cells.addOne(tabCell(f, j))
     cells.addOne(spacer())
-    cells.addOne(
-      label("Save", accent).pad(
-        top = 11,
-        right = 26,
-        bottom = 11,
-        left = 16,
-      ).onTap(act(() -> ws.save()))
-    )
+    cells.addOne(label("Save", accent).pad(
+      top = 11,
+      right = 26,
+      bottom = 11,
+      left = 16,
+    ).onTap(act(() -> ws.save())))
     row(cells.toVector)
   )
 
@@ -163,9 +160,7 @@ private tabCell(f: Forge, i: int) -> View
 
 private tool(f: Forge, id: string) -> View
   val i = toolIds.indexOf(id)
-  val body = if id == "project" then projectTool(
-    f
-  ) else if id == "structure" then structureTool(f) else filesTool(f)
+  val body = if id == "project" then projectTool(f) else if id == "structure" then structureTool(f) else filesTool(f)
   column([toolHeader(f, id, toolNames(i)), body.flex()]).background(panelColor).border(toolEdge)
 
 private control(s: string, onTap: () -> unit) -> View =
@@ -173,15 +168,13 @@ private control(s: string, onTap: () -> unit) -> View =
 
 private toolHeader(f: Forge, id: string, name: string) -> View
   val d = f.dock
-  row(
-    [
-      label(name, accent).pad(left = 14),
-      spacer(),
-      control(">", () -> d.cycle(id)),
-      control(if d.maximized().nonEmpty then "<>" else "[]", () -> d.maximize(id)),
-      control("-", () -> d.hide(id)),
-    ]
-  ).background(toolHead)
+  row([
+    label(name, accent).pad(left = 14),
+    spacer(),
+    control(">", () -> d.cycle(id)),
+    control(if d.maximized().nonEmpty then "<>" else "[]", () -> d.maximize(id)),
+    control("-", () -> d.hide(id)),
+  ]).background(toolHead)
 
 // One row of a tool's list: a marker, a label, its selection, and hover.
 private listRow(
@@ -193,12 +186,10 @@ private listRow(
     onTap: () -> unit,
 ) -> View =
   reactive((i: Interaction, th: Theme) ->
-    row(
-      [
-        label(marker, accent).frame(markerWidth, 18),
-        label(name, if selected or marker != "" then bright else dim),
-      ]
-    )
+    row([
+      label(marker, accent).frame(markerWidth, 18),
+      label(name, if selected or marker != "" then bright else dim),
+    ])
       .pad(top = 3, bottom = 3, left = 14 + indent)
       .background(if selected then rowSelected else if i.hovered() then rowHover else panelColor)
   ).onTap(act(onTap))
@@ -206,14 +197,12 @@ private listRow(
 private projectTool(f: Forge) -> View
   val ws = f.ws
   val title = if ws.root == "" then "No folder" else fs.fileName(ws.root).getOrElse(ws.root)
-  val heading = row(
-    [
-      label(title, 0xD4DEEC).pad(left = 14),
-      spacer(),
-      control("New", () -> ws.ask(PromptKind.NewFile)),
-      control("Open", () -> f.browse(true)).pad(right = 8),
-    ]
-  )
+  val heading = row([
+    label(title, 0xD4DEEC).pad(left = 14),
+    spacer(),
+    control("New", () -> ws.ask(PromptKind.NewFile)),
+    control("Open", () -> f.browse(true)).pad(right = 8),
+  ])
   val rows = Vector.tabulate(ws.entries.length, i ->
     val e = ws.entries(i)
     listRow(
@@ -236,18 +225,14 @@ private structureTool(f: Forge) -> View =
         label("No declarations", dim).pad(top = 13, left = 14)
       else
         val caret = f.ws.current.map(t -> t.doc.caret().row).getOrElse(-1)
-        column(
-          entries.map(
-            e -> listRow(
-              0,
-              (e.0 + 1).toString,
-              44,
-              e.1,
-              e.0 == caret,
-              () -> f.chooseDeclaration(e.0),
-            )
-          )
-        ).pad(top = 5)
+        column(entries.map(e -> listRow(
+          0,
+          (e.0 + 1).toString,
+          44,
+          e.1,
+          e.0 == caret,
+          () -> f.chooseDeclaration(e.0),
+        ))).pad(top = 5)
     ),
     f.structureTop
     )
@@ -278,19 +263,14 @@ private filesTool(f: Forge) -> View =
 
 private strip(f: Forge) -> View
   val cells = Buffer[View]()
-  for i in 0 ..< toolIds.length
+  for i in 0..<toolIds.length
     val on = f.dock.visible(toolIds(i))
-    cells.addOne(
-      column(
-        [
-          bar(130, 2, if on then accent else stripColor),
-          label(s"${i + 1} ${toolNames(i)}", if on then accent else dim).pad(top = 5, left = 10),
-          spacer(),
-        ]
-      ).frame(131, 30).background(
-        if on then stripOn else stripColor
-      ).onTap(act(() -> f.toggleTool(i)))
-    )
+    cells.addOne(column([
+      bar(130, 2, if on then accent else stripColor),
+      label(s"${i + 1} ${toolNames(i)}", if on then accent else dim).pad(top = 5, left = 10),
+      spacer(),
+    ]).frame(131, 30).background(if on then stripOn
+      else stripColor).onTap(act(() -> f.toggleTool(i))))
   cells.addOne(spacer())
   cells.addOne(label("> Move     [] Maximize     - Hide", dim).pad(right = 132))
   row(cells.toVector).background(stripColor)
@@ -304,13 +284,11 @@ private status(f: Forge) -> View =
         val (line, col) = t.where
         label(s"UTF-8   Ln $line   Col $col", accent)
       None -> label(" ", accent)
-    row(
-      [
-        label(info, if ws.notice == "" then dim else warn).pad(left = 14),
-        spacer(),
-        caret.pad(right = 82),
-      ]
-    )
+    row([
+      label(info, if ws.notice == "" then dim else warn).pad(left = 14),
+      spacer(),
+      caret.pad(right = 82),
+    ])
       .pad(top = 5, bottom = 5)
       .background(statusColor)
   )

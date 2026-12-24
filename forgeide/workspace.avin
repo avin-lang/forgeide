@@ -10,15 +10,14 @@ import dev.avinlang.ui.{
 import dev.avinlang.uihighlight.textmateHighlighter
 import dev.avinlang.lsp.{Position, TextDocument}
 
-/// `v` kept within 0 and `hi`; 0 when `hi` is below 0.
-clampTo(v: int, hi: int) -> int = if v > hi then (
-  if hi < 0 then 0 else hi
-) else if v < 0 then 0 else v
+// `v` kept within 0 and `hi`; 0 when `hi` is below 0.
+clampTo(v: int, hi: int) -> int =
+  if v > hi then (if hi < 0 then 0 else hi) else if v < 0 then 0 else v
 
-/// One row of the project tree.
+// One row of the project tree.
 data Entry(path: string, name: string, depth: int, folder: bool)
 
-/// The prompts typed into, each with the focus id of its field.
+// The prompts typed into, each with the focus id of its field.
 data PromptKind
   OpenPath
   NewFile
@@ -37,7 +36,7 @@ promptTitle(k: PromptKind) -> string = k match
   PromptKind.OpenPath -> "Open"
   PromptKind.NewFile -> "New file"
 
-/// What a discard confirmation would throw away: the active tab's edits, or every tab's on quit.
+// What a discard confirmation would throw away: the active tab's edits, or every tab's on quit.
 data Confirm
   DiscardTab
   DiscardAll
@@ -48,14 +47,14 @@ private highlighterFor(path: string) -> LineHighlighter
   if dot <= 0 then return plainHighlighter()
   textmateHighlighter(name.sliceFrom(dot + 1)).getOrElse(plainHighlighter())
 
-/// An open file: its document, the text last read from or written to disk, and its editor, made
-/// when it is first drawn.
+// An open file: its document, the text last read from or written to disk, and its editor, made
+// when it is first drawn.
 class Tab(val path: string, val serial: int, private var disk: string)
   val name = fs.fileName(path).getOrElse("")
   val doc = document(disk)
   private var live: Option[Editor] = None
 
-  /// The focus id of the tab's editor.
+  // The focus id of the tab's editor.
   editorId -> int = 100 + serial
 
   private clip(o: Outcome)
@@ -68,12 +67,8 @@ class Tab(val path: string, val serial: int, private var disk: string)
 
   editor() -> Editor
     if live is Some(e) then return e
-    val e = codeEditor(
-      doc,
-      editorId,
-      highlighter = highlighterFor(path),
-      onClipboard = o -> clip(o),
-    )
+    val e =
+      codeEditor(doc, editorId, highlighter = highlighterFor(path), onClipboard = o -> clip(o))
     live = Some(e)
     e
 
@@ -82,7 +77,8 @@ class Tab(val path: string, val serial: int, private var disk: string)
   save() -> Result[unit, string]
     if not doc.dirty() then return Ok(())
     val info = fs.linkMetadata(path).mapErr(e -> e.message)?
-    if not info.isFile or info.links != 1 then return Err("Refusing to replace a link or special file")
+    if not info.isFile or info.links != 1
+      return Err("Refusing to replace a link or special file")
     if info.size != long(disk.byteLength) or fs.readText(path).mapErr(e -> e.message)? != disk
       return Err("File changed on disk. Save cancelled")
     val next = doc.text()
@@ -91,20 +87,20 @@ class Tab(val path: string, val serial: int, private var disk: string)
     doc.markSaved()
     Ok(())
 
-  /// Puts the caret on `line`, counted from 1, at `column`, counted from 1 in UTF-16 units as an LSP
-  /// location gives it; both are kept within the text.
+  // Puts the caret on `line`, counted from 1, at `column`, counted from 1 in UTF-16 units as an LSP
+  // location gives it; both are kept within the text.
   jump(line: int, column: int)
     val r = clampTo(line - 1, doc.lineCount() - 1)
     val s = doc.line(r)
     val offset = TextDocument("", "", 0, s).offsetAt(Position(0, clampTo(column - 1, s.byteLength)))
     doc.go(r, offset)
 
-  /// The caret as the status bar shows it: line and column counted from 1, the column in characters.
+  // The caret as the status bar shows it: line and column counted from 1, the column in characters.
   where -> (int, int)
     val p = doc.caret()
     (p.row + 1, doc.line(p.row).sliceUntil(p.col).charCount + 1)
 
-/// The project and its open files: the tree, the tabs, the prompt and the confirmation.
+// The project and its open files: the tree, the tabs, the prompt and the confirmation.
 class Workspace
   var root = ""
   var entries = Vector.empty[Entry]()
@@ -135,8 +131,8 @@ class Workspace
           out.addOne(Entry(path, item.name, depth, item.isDir))
           if item.isDir and expanded.contains(path) then collect(path, depth + 1, out)
 
-  /// Opens what a chooser or a typed path named. A file with no project open makes its folder the
-  /// project; the empty path, a cancelled chooser, changes nothing.
+  // Opens what a chooser or a typed path named. A file with no project open makes its folder the
+  // project; the empty path, a cancelled chooser, changes nothing.
   acceptPath(path: string)
     if path == "" then return
     if root == "" and not fs.isDir(path)
@@ -160,7 +156,7 @@ class Workspace
       expanded = Set.empty[string]()
       refresh()
       return
-    for i in 0 ..< tabs.length
+    for i in 0..<tabs.length
       if tabs(i).path == path
         activate(i)
         return
@@ -194,17 +190,15 @@ class Workspace
     prompt = None
     notice = ""
 
-  /// Steps `step` tabs along, wrapping round.
+  // Steps `step` tabs along, wrapping round.
   cycleTab(step: int)
     if tabs.nonEmpty then activate(((active + step) rem tabs.length + tabs.length) rem tabs.length)
 
-  /// A tap on row `i` of the tree: a folder opens or closes, a file opens in a tab.
+  // A tap on row `i` of the tree: a folder opens or closes, a file opens in a tab.
   choose(i: int)
     if entries.lift(i) is Some(e)
       if e.folder
-        expanded = if expanded.contains(
-          e.path
-        ) then expanded.excl(e.path) else expanded.incl(e.path)
+        expanded = if expanded.contains(e.path) then expanded.excl(e.path) else expanded.incl(e.path)
         refresh()
       else open(e.path)
 
@@ -214,7 +208,7 @@ class Workspace
         Ok(_) -> notice = "Saved " + t.name
         Err(s) -> notice = s
 
-  /// Closes the active tab, asking first when it has edits and `discard` is not given.
+  // Closes the active tab, asking first when it has edits and `discard` is not given.
   closeTab(discard: bool)
     if current is Some(t)
       if t.dirty and not discard
@@ -228,17 +222,13 @@ class Workspace
     confirm = None
     prompt = Some(k)
 
-  /// `typed` as a path: `~/` is the home directory, and a relative path is taken from the project,
-  /// or from the home directory with none open.
+  // `typed` as a path: `~/` is the home directory, and a relative path is taken from the project,
+  // or from the home directory with none open.
   resolve(typed: string) -> string
     val home = process.homeDir().getOrElse(".")
     val expandedPath = if typed.startsWith("~/") then fs.join(home, typed.sliceFrom(2)) else typed
-    fs.normalize(
-      if fs.isAbsolute(expandedPath) then expandedPath else fs.join(
-        if root == "" then home else root,
-        expandedPath,
-      )
-    )
+    fs.normalize(if fs.isAbsolute(expandedPath) then expandedPath
+      else fs.join(if root == "" then home else root, expandedPath))
 
   // A hard link installs the empty file only if the requested name is free.
   private createNew(path: string) -> Result[unit, string]
@@ -248,23 +238,23 @@ class Workspace
     fs.writeText(fresh, "").mapErr(e -> e.message)?
     fs.hardLink(fresh, path).mapErr(e -> e.message)
 
-  /// Selects the next match of the last query after the caret, wrapping round.
+  // Selects the next match of the last query after the caret, wrapping round.
   findNext()
     if current is Some(t)
       if query == "" or not t.doc.findNext(query) then notice = "No match"
 
-  /// Puts the caret where `typed`, `line` or `line:column`, says.
+  // Puts the caret where `typed`, `line` or `line:column`, says.
   goTo(typed: string)
     if current is Some(t)
       val parts = typed.split(":")
       val line = parts(0).trim.toIntOption.getOrElse(0)
       val col = if parts.length > 1 then parts(1).trim.toIntOption.getOrElse(0) else 1
-      if line > 0 and col > 0 and parts.length <= 2 then t.jump(
-        line,
-        col,
-      ) else notice = "Use line or line:column"
+      if line > 0 and col > 0 and parts.length <= 2
+        t.jump(line, col)
+      else
+        notice = "Use line or line:column"
 
-  /// Enter in the prompt: does what it asked for with what was typed, and closes it.
+  // Enter in the prompt: does what it asked for with what was typed, and closes it.
   submit()
     val typed = input.read()
     val mode = prompt

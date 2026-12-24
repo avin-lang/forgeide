@@ -35,7 +35,7 @@ The project browser skips links and special files. Open accepts UTF-8 files up t
 
 ## Build and test
 
-forgeide depends on the released [ui](https://github.com/avin-lang/ui) 0.0.8, [ui-highlight](https://github.com/avin-lang/ui-highlight) 0.0.4 and [lsp](https://github.com/avin-lang/lsp) 0.0.3. It needs Avin 0.0.81 or later, SDL3, and Oniguruma with its `pkg-config` file (`brew install oniguruma`). The font is Andale Mono with SFNSMono as a fallback.
+forgeide depends on the released [ui](https://github.com/avin-lang/ui) 0.0.9, [ui-highlight](https://github.com/avin-lang/ui-highlight) 0.0.4 and [lsp](https://github.com/avin-lang/lsp) 0.0.4. It needs Avin 0.0.82 or later, SDL3, and Oniguruma with its `pkg-config` file (`brew install oniguruma`). The font is Andale Mono with SFNSMono as a fallback.
 
 ```sh
 avin build -O0

@@ -34,9 +34,8 @@ main(args: Vector[string]) -> int
   if args.length > (if capture then 2 else 0)
     ws.acceptPath(fs.absolute(args(0)).getOrElse(args(0)))
   val forge = Forge(ws, desktop())
-  val saved = process.homeDir().map(
-    home -> fs.join(home, "Library/Application Support/forgeide/dock-v2")
-  )
+  val saved =
+    process.homeDir().map(home -> fs.join(home, "Library/Application Support/forgeide/dock-v2"))
   if not capture and saved is Some(file)
     if fs.readText(file) is Ok(record) then _ = forge.restoreLayout(record)
   val startLayout = forge.layout
